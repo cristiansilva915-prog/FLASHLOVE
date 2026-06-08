@@ -1,0 +1,21 @@
+{
+  "name": "scout-arbitrage-scanner",
+  "version": "1.0.0",
+  "description": "PWA retail arbitrage scanner para el mercado mexicano",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "better-sqlite3": "^9.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.18.3",
+    "playwright": "^1.43.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#00ff88" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SCOUT — Arbitrage Scanner</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0a0a0f;
+      --surface:  #111118;
+      --surface2: #1a1a24;
+      --border:   #2a2a3a;
+      --green:    #00ff88;
+      --orange:   #ff6b35;
+      --violet:   #7b61ff;
+      --red:      #ff4757;
+      --yellow:   #ffa502;
+      --text:     #e8e8f0;
+      --muted:    #6b6b80;
+      --radius:   14px;
+      --nav-h:    64px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    /* grid bg */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,255,136,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,255,136,.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ───────────────────────────────────────────────── */
+    #app {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding-bottom: calc(var(--nav-h) + 8px);
+    }
+    .view.active { display: flex; flex-direction: column; }
+
+    /* ── Bottom Nav ───────────────────────────────────────────── */
+    #bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      height: var(--nav-h);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      z-index: 100;
+    }
+
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      position: relative;
+      color: var(--muted);
+      font-size: 10px;
+      font-family: 'Space Mono', monospace;
+      letter-spacing: .05em;
+      border: none;
+      background: none;
+      transition: color .2s;
+    }
+    .nav-item.active { color: var(--green); }
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 50%;
+      transform: translateX(-50%);
+      width: 28px; height: 2px;
+      background: var(--green);
+      border-radius: 0 0 2px 2px;
+    }
+    .nav-item svg { width: 22px; height: 22px; }
+
+    /* ── Header ───────────────────────────────────────────────── */
+    .page-header {
+      padding: 16px 20px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: .1em;
+      color: var(--green);
+    }
+
+    .badge {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      letter-spacing: .08em;
+    }
+
+    /* ── Cards & Surfaces ─────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin: 0 16px 12px;
+    }
+
+    /* ── Scanner View ─────────────────────────────────────────── */
+    #view-scanner { gap: 0; }
+
+    #camera-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4/3;
+      background: #000;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    #video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #camera-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .visor {
+      width: 200px;
+      height: 200px;
+      position: relative;
+    }
+
+    .visor::before, .visor::after,
+    .visor-inner::before, .visor-inner::after {
+      content: '';
+      position: absolute;
+      width: 24px; height: 24px;
+      border-color: var(--green);
+      border-style: solid;
+      border-width: 0;
+      animation: pulse-corner 2s ease-in-out infinite;
+    }
+    .visor::before  { top: 0; left: 0;  border-top-width: 2px; border-left-width:  2px; border-radius: 4px 0 0 0; }
+    .visor::after   { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; border-radius: 0 4px 0 0; animation-delay: .15s; }
+    .visor-inner::before { bottom: 0; left: 0;  border-bottom-width: 2px; border-left-width:  2px; border-radius: 0 0 0 4px; animation-delay: .3s; }
+    .visor-inner::after  { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; border-radius: 0 0 4px 0; animation-delay: .45s; }
+
+    @keyframes pulse-corner {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .3; }
+    }
+
+    .overlay-text {
+      color: rgba(255,255,255,.7);
+      font-size: 12px;
+      letter-spacing: .1em;
+      text-align: center;
+    }
+
+    #scanner-controls {
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .btn-capture-row {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    #btn-capture {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      background: #fff;
+      border: 4px solid var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 0 2px var(--green), 0 4px 20px rgba(0,255,136,.3);
+      transition: transform .15s, box-shadow .15s;
+    }
+    #btn-capture:active { transform: scale(.92); box-shadow: 0 0 0 2px var(--green); }
+    #btn-capture svg { width: 34px; height: 34px; color: #000; }
+
+    .btn-icon {
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      color: var(--muted);
+      transition: color .2s, border-color .2s;
+    }
+    .btn-icon:hover { color: var(--text); border-color: var(--text); }
+    .btn-icon svg { width: 20px; height: 20px; }
+
+    .btn-text {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      letter-spacing: .05em;
+      padding: 10px 20px;
+      border-radius: 99px;
+      cursor: pointer;
+      transition: border-color .2s, color .2s;
+    }
+    .btn-text:hover { border-color: var(--green); color: var(--green); }
+
+    /* Platform toggles */
+    .platform-toggles {
+      display: flex;
+      gap: 8px;
+    }
+
+    .platform-toggle {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      letter-spacing: .05em;
+      cursor: pointer;
+      text-align: center;
+      transition: all .2s;
+    }
+    .platform-toggle.active {
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(0,255,136,.05);
+    }
+
+    /* Price input */
+    #price-section {
+      width: 100%;
+      display: none;
+    }
+    #price-section.visible { display: block; }
+
+    .price-input-wrap {
+      position: relative;
+      width: 100%;
+    }
+    .price-symbol {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 16px;
+    }
+    #price-input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 20px;
+      padding: 14px 14px 14px 30px;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color .2s;
+    }
+    #price-input:focus { border-color: var(--green); }
+    #price-input::placeholder { color: var(--muted); font-size: 14px; }
+
+    .label-sm {
+      font-size: 10px;
+      letter-spacing: .1em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    /* Units input */
+    .units-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .units-btn {
+      width: 36px; height: 36px;
+      border-radius: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 18px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    #units-display {
+      font-size: 18px;
+      font-weight: 700;
+      min-width: 30px;
+      text-align: center;
+    }
+
+    /* CTA button */
+    .btn-cta {
+      width: 100%;
+      padding: 16px;
+      background: var(--green);
+      color: #000;
+      border: none;
+      border-radius: var(--radius);
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: .08em;
+      cursor: pointer;
+      transition: opacity .2s, transform .15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-cta:hover { opacity: .9; }
+    .btn-cta:active { transform: scale(.98); }
+    .btn-cta:disabled { opacity: .4; cursor: default; }
+
+    .btn-cta.orange { background: var(--orange); }
+    .btn-cta.violet { background: var(--violet); color: #fff; }
+
+    /* Status overlay */
+    #status-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,15,.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      gap: 20px;
+    }
+    #status-overlay.visible { display: flex; }
+
+    .spinner {
+      width: 48px; height: 48px;
+      border: 3px solid var(--surface2);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #status-text {
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      color: var(--text);
+      letter-spacing: .05em;
+      text-align: center;
+    }
+    #status-sub {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Manual input modal */
+    #manual-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,15,.95);
+      display: none;
+      flex-direction: column;
+      padding: 24px 20px;
+      z-index: 300;
+      overflow-y: auto;
+    }
+    #manual-modal.visible { display: flex; }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .modal-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .btn-close {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--muted);
+      padding: 6px 12px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .input-field {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      padding: 12px 14px;
+      outline: none;
+      margin-bottom: 12px;
+      transition: border-color .2s;
+    }
+    .input-field:focus { border-color: var(--green); }
+    .input-field::placeholder { color: var(--muted); }
+
+    /* ── Result View ──────────────────────────────────────────── */
+    #view-result { gap: 0; }
+
+    .result-hero {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 20px 20px 16px;
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+
+    #result-thumb {
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 10px;
+      background: var(--surface2);
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+
+    .result-hero-info { flex: 1; min-width: 0; }
+
+    #result-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+    #result-brand { font-size: 11px; color: var(--muted); }
+
+    .score-block {
+      text-align: center;
+      padding: 24px 0 16px;
+      margin: 0 16px;
+    }
+    .score-num {
+      font-family: 'Syne', sans-serif;
+      font-size: 72px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -.02em;
+    }
+    .score-label {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: .1em;
+      margin-top: 4px;
+    }
+    .veredicto {
+      font-family: 'Syne', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      margin-top: 8px;
+    }
+    .score-comprar  { color: var(--green); }
+    .score-investigar { color: var(--yellow); }
+    .score-evitar   { color: var(--red); }
+
+    /* Platform cards */
+    .platform-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 0 16px 12px;
+    }
+
+    .platform-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .platform-card.recommended { border-color: var(--green); }
+
+    .platform-name {
+      font-size: 10px;
+      letter-spacing: .1em;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .platform-price {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .platform-margin {
+      font-size: 12px;
+      margin-top: 4px;
+    }
+    .margin-positive { color: var(--green); }
+    .margin-negative { color: var(--red); }
+
+    .competition-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-size: 10px;
+      letter-spacing: .05em;
+    }
+    .comp-alta  { background: rgba(255,71,87,.15);  color: var(--red);    border: 1px solid rgba(255,71,87,.3); }
+    .comp-media { background: rgba(255,165,2,.15);  color: var(--yellow); border: 1px solid rgba(255,165,2,.3); }
+    .comp-baja  { background: rgba(0,255,136,.12);  color: var(--green);  border: 1px solid rgba(0,255,136,.3); }
+
+    /* Recommended platform banner */
+    .rec-banner {
+      margin: 0 16px 12px;
+      background: rgba(0,255,136,.08);
+      border: 1px solid rgba(0,255,136,.3);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .rec-label {
+      font-size: 10px;
+      letter-spacing: .1em;
+      color: var(--green);
+      text-transform: uppercase;
+    }
+    .rec-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* Expandable section */
+    .expandable {
+      margin: 0 16px 12px;
+    }
+    .expand-trigger {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      cursor: pointer;
+      transition: border-color .2s;
+    }
+    .expand-trigger:hover { border-color: var(--violet); }
+    .expand-arrow { transition: transform .2s; }
+    .expand-trigger.open .expand-arrow { transform: rotate(180deg); }
+
+    .expand-content {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: none;
+      border-radius: 0 0 var(--radius) var(--radius);
+      padding: 16px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: rgba(232,232,240,.8);
+    }
+    .expand-content.open { display: block; }
+
+    /* Chips */
+    .chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 4px 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .chip-red   { background: rgba(255,71,87,.12);  color: var(--red);   border: 1px solid rgba(255,71,87,.25); }
+    .chip-green { background: rgba(0,255,136,.1);   color: var(--green); border: 1px solid rgba(0,255,136,.25); }
+
+    /* ROI summary */
+    .roi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin: 0 16px 12px;
+    }
+    .roi-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .roi-val {
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .roi-lbl { font-size: 10px; color: var(--muted); letter-spacing: .05em; margin-top: 2px; }
+
+    /* Action buttons */
+    .result-actions {
+      padding: 0 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* CAPTCHA warning */
+    .captcha-warn {
+      margin: 0 16px 12px;
+      background: rgba(255,165,2,.08);
+      border: 1px solid rgba(255,165,2,.3);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--yellow);
+    }
+
+    /* ── History View ─────────────────────────────────────────── */
+    #view-history { gap: 0; }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin: 0 16px 16px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-val {
+      font-family: 'Syne', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--green);
+    }
+    .stat-lbl { font-size: 10px; color: var(--muted); letter-spacing: .05em; margin-top: 2px; }
+
+    .history-list { padding: 0 16px; display: flex; flex-direction: column; gap: 8px; }
+
+    .history-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      cursor: pointer;
+      transition: border-color .2s;
+    }
+    .history-item:hover { border-color: var(--violet); }
+
+    .history-thumb {
+      width: 52px; height: 52px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .history-info { flex: 1; min-width: 0; }
+    .history-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .history-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+
+    .score-mini {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .verdict-mini {
+      font-size: 9px;
+      letter-spacing: .08em;
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+    .v-comprar    { background: rgba(0,255,136,.12); color: var(--green); border: 1px solid rgba(0,255,136,.3); }
+    .v-investigar { background: rgba(255,165,2,.12); color: var(--yellow); border: 1px solid rgba(255,165,2,.3); }
+    .v-evitar     { background: rgba(255,71,87,.12); color: var(--red); border: 1px solid rgba(255,71,87,.3); }
+
+    .btn-delete {
+      background: none;
+      border: 1px solid rgba(255,71,87,.3);
+      border-radius: 8px;
+      color: var(--red);
+      font-size: 16px;
+      width: 32px; height: 32px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: var(--muted);
+      padding: 40px 20px;
+      text-align: center;
+    }
+    .empty-state svg { width: 64px; height: 64px; opacity: .3; }
+    .empty-state p { font-size: 13px; line-height: 1.6; }
+
+    /* ── Settings View ────────────────────────────────────────── */
+    #view-settings { gap: 0; }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label { font-size: 13px; }
+    .setting-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .toggle {
+      width: 44px; height: 24px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      position: relative;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    .toggle.on { background: var(--green); border-color: var(--green); }
+    .toggle::after {
+      content: '';
+      position: absolute;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      top: 2px; left: 2px;
+      transition: transform .2s;
+    }
+    .toggle.on::after { transform: translateX(20px); }
+
+    .version-info {
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 20px;
+    }
+
+    /* ── Toast ────────────────────────────────────────────────── */
+    #toast-container {
+      position: fixed;
+      bottom: calc(var(--nav-h) + 16px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 400;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 13px;
+      white-space: nowrap;
+      animation: toast-in .3s ease;
+      pointer-events: auto;
+    }
+    .toast.success { border-color: var(--green); color: var(--green); }
+    .toast.error   { border-color: var(--red);   color: var(--red); }
+    .toast.warn    { border-color: var(--yellow); color: var(--yellow); }
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <!-- ══════════════════ SCANNER VIEW ══════════════════ -->
+  <section id="view-scanner" class="view active">
+    <div class="page-header">
+      <span class="logo">SCOUT</span>
+      <span class="badge">BETA</span>
+    </div>
+
+    <div id="camera-wrapper">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="canvas" style="display:none"></canvas>
+      <div id="camera-overlay">
+        <div class="visor">
+          <div class="visor-inner"></div>
+        </div>
+        <p class="overlay-text">Apunta al producto</p>
+      </div>
+    </div>
+
+    <div id="scanner-controls">
+      <div class="btn-capture-row">
+        <button class="btn-icon" id="btn-flip" title="Cambiar cámara">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M1 4v6h6M23 20v-6h-6"/>
+            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4-4.64 4.36A9 9 0 0 1 3.51 15"/>
+          </svg>
+        </button>
+        <button id="btn-capture">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+        </button>
+        <button class="btn-icon" id="btn-manual" title="Ingresar manualmente">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+          </svg>
+        </button>
+      </div>
+
+      <div id="price-section">
+        <span class="label-sm">Precio en tienda (MXN)</span>
+        <div class="price-input-wrap">
+          <span class="price-symbol">$</span>
+          <input id="price-input" type="number" inputmode="decimal" placeholder="0.00" step="0.01" min="0" />
+        </div>
+        <div class="units-row">
+          <span class="label-sm" style="margin-bottom:0">Unidades:</span>
+          <button class="units-btn" id="btn-units-minus">−</button>
+          <span id="units-display">1</span>
+          <button class="units-btn" id="btn-units-plus">+</button>
+        </div>
+      </div>
+
+      <div class="platform-toggles" style="width:100%">
+        <button class="platform-toggle active" id="toggle-amazon">AMAZON MX</button>
+        <button class="platform-toggle active" id="toggle-ml">MERCADO LIBRE</button>
+      </div>
+
+      <button id="btn-analyze" class="btn-cta" style="display:none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        Analizar oportunidad
+      </button>
+
+      <button class="btn-text" id="btn-manual-trigger">Ingresar manualmente</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ RESULT VIEW ══════════════════ -->
+  <section id="view-result" class="view">
+    <div class="result-hero">
+      <img id="result-thumb" src="" alt="Producto" />
+      <div class="result-hero-info">
+        <div id="result-name">Nombre del producto</div>
+        <div id="result-brand" class="result-brand"></div>
+      </div>
+    </div>
+
+    <div class="score-block">
+      <div id="score-num" class="score-num score-comprar">—</div>
+      <div class="score-label">SCORE DE OPORTUNIDAD</div>
+      <div id="veredicto" class="veredicto score-comprar">—</div>
+    </div>
+
+    <div id="captcha-warn-banner" class="captcha-warn" style="display:none">
+      ⚠ Amazon devolvió CAPTCHA. Resultado basado solo en Mercado Libre.
+    </div>
+
+    <div class="platform-grid">
+      <div class="platform-card" id="card-amazon">
+        <div class="platform-name">Amazon MX</div>
+        <div id="az-price" class="platform-price">—</div>
+        <div id="az-margin" class="platform-margin">—</div>
+        <span id="az-comp" class="competition-badge">—</span>
+      </div>
+      <div class="platform-card" id="card-ml">
+        <div class="platform-name">Mercado Libre</div>
+        <div id="ml-price" class="platform-price">—</div>
+        <div id="ml-margin" class="platform-margin">—</div>
+        <span id="ml-comp" class="competition-badge">—</span>
+      </div>
+    </div>
+
+    <div class="rec-banner">
+      <div>
+        <div class="rec-label">Plataforma recomendada</div>
+        <div id="rec-platform" class="rec-value">—</div>
+      </div>
+    </div>
+
+    <div class="roi-grid">
+      <div class="roi-item">
+        <div id="roi-val" class="roi-val">—</div>
+        <div class="roi-lbl">ROI %</div>
+      </div>
+      <div class="roi-item">
+        <div id="ganancia-val" class="roi-val">—</div>
+        <div class="roi-lbl">GANANCIA</div>
+      </div>
+      <div class="roi-item">
+        <div id="inversion-val" class="roi-val">—</div>
+        <div class="roi-lbl">INVERSIÓN</div>
+      </div>
+    </div>
+
+    <div class="expandable">
+      <button class="expand-trigger" id="expand-analysis">
+        <span>Ver análisis completo</span>
+        <svg class="expand-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+      <div class="expand-content" id="analysis-content"></div>
+    </div>
+
+    <div class="card" id="riesgos-card">
+      <span class="label-sm">Riesgos</span>
+      <div id="riesgos-chips" class="chips-wrap"></div>
+    </div>
+
+    <div class="card" id="tips-card">
+      <span class="label-sm">Tips de venta</span>
+      <div id="tips-chips" class="chips-wrap"></div>
+    </div>
+
+    <div class="result-actions">
+      <button id="btn-save" class="btn-cta">Guardar en historial</button>
+      <button id="btn-scan-again" class="btn-cta orange">Escanear otro</button>
+      <button id="btn-share" class="btn-cta violet">Compartir resultado</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ HISTORY VIEW ══════════════════ -->
+  <section id="view-history" class="view">
+    <div class="page-header">
+      <span class="logo" style="font-size:18px">HISTORIAL</span>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-card">
+        <div id="stat-total" class="stat-val">0</div>
+        <div class="stat-lbl">SCANS</div>
+      </div>
+      <div class="stat-card">
+        <div id="stat-pct" class="stat-val">0%</div>
+        <div class="stat-lbl">COMPRAR</div>
+      </div>
+      <div class="stat-card">
+        <div id="stat-margen" class="stat-val">$0</div>
+        <div class="stat-lbl">MRG PROM</div>
+      </div>
+    </div>
+
+    <div id="history-list" class="history-list"></div>
+
+    <div id="empty-history" class="empty-state" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+        <rect x="9" y="3" width="6" height="4" rx="1"/>
+        <path d="M9 12h6M9 16h4"/>
+      </svg>
+      <p>Sin scans todavía.<br/>Escanea un producto para empezar.</p>
+    </div>
+  </section>
+
+  <!-- ══════════════════ SETTINGS VIEW ══════════════════ -->
+  <section id="view-settings" class="view">
+    <div class="page-header">
+      <span class="logo" style="font-size:18px">AJUSTES</span>
+    </div>
+
+    <div class="card">
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Incluir costo de envío</div>
+          <div class="setting-desc">Suma $90 MXN al calcular márgenes</div>
+        </div>
+        <div class="toggle on" id="toggle-shipping"></div>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Margen mínimo (MXN)</div>
+          <div class="setting-desc">Filtro visual en historial</div>
+        </div>
+        <input class="input-field" type="number" id="min-margin-input" style="width:80px;margin-bottom:0;text-align:right" placeholder="0" />
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:8px">
+      <button class="btn-cta" style="background:var(--red);color:#fff" id="btn-clear-history">
+        Limpiar historial completo
+      </button>
+    </div>
+
+    <div class="version-info">SCOUT v1.0.0 — Arbitrage Scanner MX</div>
+  </section>
+
+  <!-- ══════════════════ BOTTOM NAV ══════════════════ -->
+  <nav id="bottom-nav">
+    <button class="nav-item active" data-view="scanner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+        <circle cx="12" cy="13" r="4"/>
+      </svg>
+      Scanner
+    </button>
+    <button class="nav-item" data-view="history">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+        <rect x="9" y="3" width="6" height="4" rx="1"/>
+        <path d="M9 12h6M9 16h4"/>
+      </svg>
+      Historial
+    </button>
+    <button class="nav-item" data-view="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+      Ajustes
+    </button>
+  </nav>
+
+  <!-- ══════════════════ STATUS OVERLAY ══════════════════ -->
+  <div id="status-overlay">
+    <div class="spinner"></div>
+    <div id="status-text">Procesando...</div>
+    <div id="status-sub"></div>
+  </div>
+
+  <!-- ══════════════════ MANUAL INPUT MODAL ══════════════════ -->
+  <div id="manual-modal">
+    <div class="modal-header">
+      <div class="modal-title">Ingresar manualmente</div>
+      <button class="btn-close" id="btn-close-manual">Cerrar</button>
+    </div>
+    <span class="label-sm">Nombre del producto</span>
+    <input class="input-field" id="manual-name" type="text" placeholder="Ej: Audífonos JBL Tune 520BT" />
+    <span class="label-sm">Marca</span>
+    <input class="input-field" id="manual-brand" type="text" placeholder="Ej: JBL" />
+    <span class="label-sm">Categoría</span>
+    <input class="input-field" id="manual-category" type="text" placeholder="Ej: Electrónicos" />
+    <span class="label-sm">Precio en tienda (MXN)</span>
+    <div class="price-input-wrap" style="margin-bottom:12px">
+      <span class="price-symbol">$</span>
+      <input class="input-field" id="manual-price" type="number" inputmode="decimal" placeholder="0.00" step="0.01" style="padding-left:30px;margin-bottom:0" />
+    </div>
+    <button class="btn-cta" id="btn-submit-manual">Buscar y analizar</button>
+  </div>
+
+  <!-- ══════════════════ TOAST CONTAINER ══════════════════ -->
+  <div id="toast-container"></div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const state = {
+  currentView: 'scanner',
+  stream: null,
+  facingMode: 'environment',
+  capturedImage: null,
+  capturedMime: 'image/jpeg',
+  producto: null,
+  precioRetail: 0,
+  unidades: 1,
+  useAmazon: true,
+  useML: true,
+  lastAnalysis: null,
+  lastPrices: null,
+  history: [],
+  settings: {
+    includeShipping: true,
+    minMargin: 0,
+  },
+};
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function $(sel) { return document.querySelector(sel); }
+function $$(sel) { return document.querySelectorAll(sel); }
+
+function fmt(n, decimals = 0) {
+  if (n === null || n === undefined || isNaN(n)) return '—';
+  return n.toLocaleString('es-MX', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  $('#toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function showStatus(text, sub = '') {
+  $('#status-text').textContent = text;
+  $('#status-sub').textContent = sub;
+  $('#status-overlay').classList.add('visible');
+}
+function hideStatus() { $('#status-overlay').classList.remove('visible'); }
+
+function showView(viewId) {
+  $$('.view').forEach(v => v.classList.remove('active'));
+  $(`#view-${viewId}`).classList.add('active');
+  $$('.nav-item').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === viewId);
+  });
+  state.currentView = viewId;
+  if (viewId === 'history') loadHistory();
+}
+
+function scoreClass(score) {
+  if (score >= 70) return 'score-comprar';
+  if (score >= 45) return 'score-investigar';
+  return 'score-evitar';
+}
+function verdictClass(v) {
+  if (v === 'COMPRAR') return 'v-comprar';
+  if (v === 'INVESTIGAR') return 'v-investigar';
+  return 'v-evitar';
+}
+function compClass(c) {
+  if (c === 'baja') return 'comp-baja';
+  if (c === 'media') return 'comp-media';
+  return 'comp-alta';
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+$$('.nav-item').forEach(btn => {
+  btn.addEventListener('click', () => showView(btn.dataset.view));
+});
+
+// ── Camera ─────────────────────────────────────────────────────────────────
+async function startCamera() {
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => t.stop());
+    state.stream = null;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: state.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false,
+    });
+    state.stream = stream;
+    const video = $('#video');
+    video.srcObject = stream;
+    await video.play();
+  } catch (err) {
+    console.warn('[Camera]', err.message);
+    $('#camera-wrapper').style.display = 'none';
+    $('#btn-manual-trigger').style.display = 'block';
+    toast('Cámara no disponible. Usa el ingreso manual.', 'warn');
+  }
+}
+
+$('#btn-flip').addEventListener('click', async () => {
+  state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+  await startCamera();
+});
+
+// ── Capture ────────────────────────────────────────────────────────────────
+$('#btn-capture').addEventListener('click', () => captureAndIdentify());
+
+async function captureAndIdentify() {
+  const video = $('#video');
+  const canvas = $('#canvas');
+
+  if (!state.stream || !video.videoWidth) {
+    toast('Cámara no activa', 'error');
+    return;
+  }
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+  const base64 = dataUrl.split(',')[1];
+  state.capturedImage = dataUrl;
+  state.capturedMime = 'image/jpeg';
+
+  await runIdentify(base64, 'image/jpeg');
+}
+
+async function runIdentify(base64, mime) {
+  showStatus('Identificando producto...', 'Claude Vision analizando imagen');
+  try {
+    const res = await fetch('/api/identify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageBase64: base64, mimeType: mime }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    state.producto = await res.json();
+    hideStatus();
+    showPriceInput();
+    toast('Producto identificado: ' + state.producto.nombre, 'success');
+  } catch (err) {
+    hideStatus();
+    toast('Error al identificar: ' + err.message, 'error');
+  }
+}
+
+function showPriceInput() {
+  $('#price-section').classList.add('visible');
+  $('#btn-analyze').style.display = 'flex';
+  $('#price-input').focus();
+}
+
+// ── Units ──────────────────────────────────────────────────────────────────
+$('#btn-units-minus').addEventListener('click', () => {
+  if (state.unidades > 1) { state.unidades--; $('#units-display').textContent = state.unidades; }
+});
+$('#btn-units-plus').addEventListener('click', () => {
+  state.unidades++;
+  $('#units-display').textContent = state.unidades;
+});
+
+// ── Platform toggles ───────────────────────────────────────────────────────
+$('#toggle-amazon').addEventListener('click', () => {
+  state.useAmazon = !state.useAmazon;
+  $('#toggle-amazon').classList.toggle('active', state.useAmazon);
+});
+$('#toggle-ml').addEventListener('click', () => {
+  state.useML = !state.useML;
+  $('#toggle-ml').classList.toggle('active', state.useML);
+});
+
+// ── Analyze ────────────────────────────────────────────────────────────────
+$('#btn-analyze').addEventListener('click', runFullAnalysis);
+
+async function runFullAnalysis() {
+  const price = parseFloat($('#price-input').value);
+  if (!price || price <= 0) { toast('Ingresa el precio de la tienda', 'warn'); return; }
+  if (!state.producto) { toast('Primero escanea o ingresa el producto', 'warn'); return; }
+
+  state.precioRetail = price;
+
+  const query = [state.producto.nombre, state.producto.marca].filter(Boolean).join(' ');
+
+  showStatus('Buscando precios...', 'Consultando Amazon MX y Mercado Libre');
+  let pricesData;
+  try {
+    const res = await fetch('/api/prices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, categoria: state.producto.categoria }),
+    });
+    pricesData = await res.json();
+    state.lastPrices = pricesData;
+  } catch (err) {
+    hideStatus();
+    toast('Error al obtener precios: ' + err.message, 'error');
+    return;
+  }
+
+  showStatus('Calculando oportunidad...', 'Claude analizando márgenes y competencia');
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        producto: state.producto,
+        precioRetail: price,
+        preciosAmazon: state.useAmazon ? (pricesData.amazon || []) : [],
+        preciosML: state.useML ? (pricesData.mercadolibre || []) : [],
+        unidades: state.unidades,
+      }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const analysis = await res.json();
+    state.lastAnalysis = analysis;
+    hideStatus();
+    renderResult(analysis, pricesData.captchaWarning);
+    showView('result');
+  } catch (err) {
+    hideStatus();
+    toast('Error al analizar: ' + err.message, 'error');
+  }
+}
+
+// ── Render Result ──────────────────────────────────────────────────────────
+function renderResult(a, captchaWarn) {
+  const sc = scoreClass(a.scoreOportunidad);
+
+  $('#result-thumb').src = state.capturedImage || 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><rect width="72" height="72" fill="%231a1a24"/></svg>';
+  $('#result-name').textContent = state.producto?.nombre || 'Producto';
+  $('#result-brand').textContent = [state.producto?.marca, state.producto?.modelo].filter(Boolean).join(' · ');
+
+  $('#score-num').textContent = a.scoreOportunidad;
+  $('#score-num').className = `score-num ${sc}`;
+  $('#veredicto').textContent = a.veredicto;
+  $('#veredicto').className = `veredicto ${sc}`;
+
+  $('#captcha-warn-banner').style.display = captchaWarn ? 'block' : 'none';
+
+  // Amazon card
+  const az = a.amazon;
+  $('#az-price').textContent = az.precioVentaSugerido ? `$${fmt(az.precioVentaSugerido)}` : '—';
+  const azPct = az.margenNetoPorcentaje;
+  $('#az-margin').innerHTML = az.margenNeto !== undefined
+    ? `<span class="${az.margenNeto >= 0 ? 'margin-positive' : 'margin-negative'}">$${fmt(az.margenNeto)} (${fmt(azPct, 1)}%)</span>`
+    : '—';
+  const azComp = $('#az-comp');
+  azComp.textContent = az.competencia || '—';
+  azComp.className = `competition-badge ${compClass(az.competencia)}`;
+
+  // ML card
+  const ml = a.mercadolibre;
+  $('#ml-price').textContent = ml.precioVentaSugerido ? `$${fmt(ml.precioVentaSugerido)}` : '—';
+  const mlPct = ml.margenNetoPorcentaje;
+  $('#ml-margin').innerHTML = ml.margenNeto !== undefined
+    ? `<span class="${ml.margenNeto >= 0 ? 'margin-positive' : 'margin-negative'}">$${fmt(ml.margenNeto)} (${fmt(mlPct, 1)}%)</span>`
+    : '—';
+  const mlComp = $('#ml-comp');
+  mlComp.textContent = ml.competencia || '—';
+  mlComp.className = `competition-badge ${compClass(ml.competencia)}`;
+
+  const isAzRec = a.plataformaRecomendada?.includes('Amazon');
+  const isMLRec = a.plataformaRecomendada?.includes('Libre') || a.plataformaRecomendada?.includes('Ambas');
+  $('#card-amazon').classList.toggle('recommended', isAzRec);
+  $('#card-ml').classList.toggle('recommended', isMLRec || a.plataformaRecomendada === 'Ambas');
+
+  $('#rec-platform').textContent = a.plataformaRecomendada || '—';
+
+  $('#roi-val').textContent = a.roi !== undefined ? `${fmt(a.roi, 1)}%` : '—';
+  $('#ganancia-val').textContent = a.gananciaEstimadaTotal !== undefined ? `$${fmt(a.gananciaEstimadaTotal)}` : '—';
+  $('#inversion-val').textContent = a.inversionTotal !== undefined ? `$${fmt(a.inversionTotal)}` : '—';
+
+  $('#analysis-content').textContent = [a.razonPrincipal, a.analisis].filter(Boolean).join('\n\n');
+
+  const riesgosWrap = $('#riesgos-chips');
+  riesgosWrap.innerHTML = '';
+  (a.riesgos || []).forEach(r => {
+    const chip = document.createElement('span');
+    chip.className = 'chip chip-red';
+    chip.textContent = r;
+    riesgosWrap.appendChild(chip);
+  });
+
+  const tipsWrap = $('#tips-chips');
+  tipsWrap.innerHTML = '';
+  (a.tipsVenta || []).forEach(t => {
+    const chip = document.createElement('span');
+    chip.className = 'chip chip-green';
+    chip.textContent = t;
+    tipsWrap.appendChild(chip);
+  });
+}
+
+// ── Expandable sections ────────────────────────────────────────────────────
+$('#expand-analysis').addEventListener('click', () => {
+  $('#expand-analysis').classList.toggle('open');
+  $('#analysis-content').classList.toggle('open');
+});
+
+// ── Result actions ─────────────────────────────────────────────────────────
+$('#btn-save').addEventListener('click', async () => {
+  if (!state.lastAnalysis) return;
+  try {
+    const thumb = state.capturedImage
+      ? await resizeImage(state.capturedImage, 200)
+      : null;
+
+    await fetch('/api/scan/history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scan: {
+          producto_nombre: state.producto?.nombre,
+          precio_retail: state.precioRetail,
+          score: state.lastAnalysis.scoreOportunidad,
+          veredicto: state.lastAnalysis.veredicto,
+          margen_neto: state.lastAnalysis.amazon?.margenNeto || state.lastAnalysis.mercadolibre?.margenNeto,
+          plataforma_recomendada: state.lastAnalysis.plataformaRecomendada,
+          imagen_base64: thumb,
+          resultado_json: state.lastAnalysis,
+        },
+      }),
+    });
+    toast('Guardado en historial', 'success');
+    $('#btn-save').disabled = true;
+    $('#btn-save').textContent = 'Guardado ✓';
+  } catch (err) {
+    toast('Error al guardar: ' + err.message, 'error');
+  }
+});
+
+$('#btn-scan-again').addEventListener('click', () => {
+  resetScanner();
+  showView('scanner');
+});
+
+$('#btn-share').addEventListener('click', async () => {
+  if (!state.lastAnalysis) return;
+  const text = `SCOUT - ${state.producto?.nombre}\nScore: ${state.lastAnalysis.scoreOportunidad}/100 → ${state.lastAnalysis.veredicto}\nROI: ${fmt(state.lastAnalysis.roi, 1)}% | Ganancia: $${fmt(state.lastAnalysis.gananciaEstimadaTotal)} MXN\nPlataforma: ${state.lastAnalysis.plataformaRecomendada}`;
+  if (navigator.share) {
+    await navigator.share({ title: 'SCOUT Arbitrage', text }).catch(() => {});
+  } else {
+    await navigator.clipboard.writeText(text).catch(() => {});
+    toast('Copiado al portapapeles', 'success');
+  }
+});
+
+function resetScanner() {
+  state.producto = null;
+  state.capturedImage = null;
+  state.lastAnalysis = null;
+  state.lastPrices = null;
+  state.precioRetail = 0;
+  state.unidades = 1;
+  $('#units-display').textContent = '1';
+  $('#price-input').value = '';
+  $('#price-section').classList.remove('visible');
+  $('#btn-analyze').style.display = 'none';
+  $('#btn-save').disabled = false;
+  $('#btn-save').textContent = 'Guardar en historial';
+}
+
+// ── History ────────────────────────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const res = await fetch('/api/scan/history');
+    const data = await res.json();
+    state.history = data.history || [];
+
+    const stats = data.stats || {};
+    $('#stat-total').textContent = stats.totalScans || 0;
+    $('#stat-pct').textContent = `${stats.pctComprar || 0}%`;
+    $('#stat-margen').textContent = `$${fmt(stats.margenPromedio || 0)}`;
+
+    renderHistoryList(state.history);
+  } catch (err) {
+    toast('Error al cargar historial', 'error');
+  }
+}
+
+function renderHistoryList(items) {
+  const list = $('#history-list');
+  list.innerHTML = '';
+  const empty = $('#empty-history');
+
+  if (!items.length) {
+    empty.style.display = 'flex';
+    return;
+  }
+  empty.style.display = 'none';
+
+  items.forEach(item => {
+    const sc = scoreClass(item.score);
+    const vc = verdictClass(item.veredicto);
+    const date = new Date(item.timestamp).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' });
+
+    const el = document.createElement('div');
+    el.className = 'history-item';
+    el.innerHTML = `
+      <img class="history-thumb" src="${item.imagen_base64 || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2252%22 height=%2252%22 viewBox=%220 0 52 52%22><rect width=%2252%22 height=%2252%22 fill=%22%231a1a24%22/></svg>'}" alt="" />
+      <div class="history-info">
+        <div class="history-name">${item.producto_nombre || 'Producto'}</div>
+        <div class="history-meta">$${fmt(item.precio_retail)} · ${date}</div>
+        <div class="history-meta">${item.plataforma_recomendada || ''}</div>
+      </div>
+      <div class="history-right">
+        <span class="score-mini ${sc}">${item.score || '—'}</span>
+        <span class="verdict-mini ${vc}">${item.veredicto || '—'}</span>
+      </div>
+      <button class="btn-delete" data-id="${item.id}">×</button>
+    `;
+
+    el.querySelector('.history-info').addEventListener('click', () => {
+      if (item.resultado_json) {
+        state.lastAnalysis = item.resultado_json;
+        state.producto = { nombre: item.producto_nombre };
+        state.precioRetail = item.precio_retail;
+        state.capturedImage = item.imagen_base64;
+        renderResult(item.resultado_json, null);
+        showView('result');
+      }
+    });
+    el.querySelector('.btn-delete').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await deleteScanItem(item.id);
+    });
+
+    list.appendChild(el);
+  });
+}
+
+async function deleteScanItem(id) {
+  try {
+    await fetch(`/api/scan/history/${id}`, { method: 'DELETE' });
+    toast('Scan eliminado', 'success');
+    await loadHistory();
+  } catch (err) {
+    toast('Error al eliminar', 'error');
+  }
+}
+
+// ── Manual input ───────────────────────────────────────────────────────────
+$('#btn-manual-trigger').addEventListener('click', () => {
+  $('#manual-modal').classList.add('visible');
+});
+$('#btn-manual').addEventListener('click', () => {
+  $('#manual-modal').classList.add('visible');
+});
+$('#btn-close-manual').addEventListener('click', () => {
+  $('#manual-modal').classList.remove('visible');
+});
+
+$('#btn-submit-manual').addEventListener('click', async () => {
+  const name = $('#manual-name').value.trim();
+  const brand = $('#manual-brand').value.trim();
+  const cat = $('#manual-category').value.trim();
+  const price = parseFloat($('#manual-price').value);
+
+  if (!name) { toast('Ingresa el nombre del producto', 'warn'); return; }
+  if (!price || price <= 0) { toast('Ingresa el precio', 'warn'); return; }
+
+  state.producto = {
+    nombre: name,
+    marca: brand,
+    modelo: null,
+    categoria: cat,
+    codigoBarras: null,
+    palabrasClave: [name, brand, cat].filter(Boolean),
+  };
+  state.capturedImage = null;
+  state.precioRetail = price;
+  $('#manual-modal').classList.remove('visible');
+  $('#price-input').value = price;
+  showPriceInput();
+  toast('Producto ingresado. Ajusta precio si es necesario y presiona Analizar.', 'success');
+});
+
+// ── Settings ───────────────────────────────────────────────────────────────
+$('#toggle-shipping').addEventListener('click', () => {
+  state.settings.includeShipping = !state.settings.includeShipping;
+  $('#toggle-shipping').classList.toggle('on', state.settings.includeShipping);
+});
+
+$('#btn-clear-history').addEventListener('click', async () => {
+  if (!confirm('¿Eliminar todo el historial?')) return;
+  try {
+    const items = state.history;
+    await Promise.all(items.map(i => fetch(`/api/scan/history/${i.id}`, { method: 'DELETE' })));
+    toast('Historial limpiado', 'success');
+    state.history = [];
+    renderHistoryList([]);
+    $('#stat-total').textContent = '0';
+    $('#stat-pct').textContent = '0%';
+    $('#stat-margen').textContent = '$0';
+  } catch (err) {
+    toast('Error al limpiar', 'error');
+  }
+});
+
+// ── Image resize helper ────────────────────────────────────────────────────
+function resizeImage(dataUrl, maxSize) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const ratio = Math.min(maxSize / img.width, maxSize / img.height, 1);
+      canvas.width = img.width * ratio;
+      canvas.height = img.height * ratio;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+// ── Service Worker ─────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(err => console.warn('[SW]', err));
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+startCamera();
+</script>
+</body>
+</html>
