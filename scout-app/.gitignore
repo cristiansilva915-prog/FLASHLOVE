@@ -1,3 +1,5 @@
 node_modules/
 .env
 scout.db
+scout.db-shm
+scout.db-wal
